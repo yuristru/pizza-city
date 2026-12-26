@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LED Battle</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#090d15;--card:#111825;--muted:#9aa8be;--line:#253146}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#17243b 0%,#090d15 55%);color:#eaf1ff;font-family:system-ui,-apple-system,sans-serif;min-height:100vh}
+main{max-width:980px;margin:auto;padding:28px 16px 40px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}h1{font-size:clamp(28px,5vw,46px);margin:0;letter-spacing:-.06em;line-height:1}header p{margin:8px 0 0;color:var(--muted);font-size:14px}.live{border:1px solid #284b43;color:#70e8b3;background:#132a29;padding:7px 10px;border-radius:20px;font-size:12px;white-space:nowrap} .live:before{content:'●';margin-right:6px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}button{font:inherit;color:inherit;cursor:pointer;background:#151e2c;border:1px solid var(--line);border-radius:11px;padding:12px;font-size:13px;font-weight:650}button:hover{background:#202d42}button.active{background:#203752;border-color:#629dfb;color:#dbeaff;box-shadow:inset 0 0 0 1px #629dfb55}button:focus-visible{outline:2px solid #8cc8ff;outline-offset:3px}
+.stage{background:linear-gradient(160deg,#111a2b,#0d1320);border:1px solid var(--line);border-radius:22px;overflow:hidden;padding:18px 16px 10px}.stage-head{display:flex;justify-content:space-between;align-items:start;gap:20px}.stage-head h2{margin:0;font-size:21px}.stage-head p{margin:6px 0 0;font-size:13px;color:var(--muted);max-width:630px;line-height:1.55}.stats{font-size:12px;text-align:right;color:var(--muted);white-space:nowrap}.stats strong{display:block;color:#f6f9ff;font-size:22px;font-variant-numeric:tabular-nums}canvas{display:block;width:100%;height:auto;max-height:640px;object-fit:contain;touch-action:manipulation}.bottom{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0 8px}.bottom button{padding:9px 14px}.bottom .info{margin-left:auto;color:var(--muted);font-size:12px}.speed{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12px}.speed input{width:85px;accent-color:#74a8ff}.legend{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 0 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.event{min-height:37px;display:grid;place-items:center;text-align:center;padding:8px;border-top:1px solid #253146;color:#bfcee4;font-size:13px}.event b{color:#fff}.concept{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.concept>div{border:1px solid var(--line);border-radius:14px;background:#111825;padding:14px}.concept strong{display:block;font-size:14px;margin-bottom:5px}.concept span{color:var(--muted);font-size:12px;line-height:1.45;display:block}
+@media(max-width:600px){main{padding:19px 10px}nav{grid-template-columns:repeat(2,1fr)}.stage{padding:13px 10px 6px}.stage-head{gap:8px}.stage-head h2{font-size:17px}.stage-head p{font-size:12px}.stats strong{font-size:18px}.bottom .info{margin-left:0;width:100%}.concept{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<header><div><h1>LED BATTLE<span style="color:#76a9ff">.</span></h1><p>Vier Spieler · Vier LED-Schnüre · Eine Zentrale</p></div><div class="live" id="status">Simulation läuft</div></header>
+<nav aria-label="Spielmodus"><button data-mode="0" class="active">Battle Royale</button><button data-mode="1">Ping Pong</button><button data-mode="2">Team Battle</button><button data-mode="3">Survival</button></nav>
+<section class="stage"><div class="stage-head"><div><h2 id="modeTitle"></h2><p id="description"></p></div><div class="stats"><strong id="metric">00:00</strong><span id="metricLabel">Spielzeit</span></div></div>
+<canvas id="board" width="740" height="620" aria-label="Animierte LED Battle Spielfläche mit vier Spielern"></canvas>
+<div class="legend"><span><i class="dot" style="background:#ff4e70"></i>Rot</span><span><i class="dot" style="background:#43e89b"></i>Grün</span><span><i class="dot" style="background:#55a5ff"></i>Blau</span><span>● Lichtimpulse bewegen sich zwischen Zentrale und Tastern</span></div>
+<div class="event" id="event" aria-live="polite"></div>
+<div class="bottom"><button id="pause">⏸ Pause</button><button id="reset">↻ Neustart</button><button id="auto">Auto: Ein</button><label class="speed">Tempo <input id="speed" type="range" min="0.5" max="2" step="0.25" value="1"></label><span class="info">Auto aus: farbige Taster auf der Grafik antippen.</span></div></section>
+<div class="concept"><div><strong>1. Empfangen</strong><span>Ein Farbimpuls läuft über eine eigene LED-Schnur zum Spieler.</span></div><div><strong>2. Reagieren</strong><span>Die passende Taste leuchtet nur beim Tastendruck. Triff im letzten Abschnitt der Schnur.</span></div><div><strong>3. Weiterleiten</strong><span>Bei einem Treffer läuft das Signal zurück zur Zentrale. Der Spielmodus bestimmt das nächste Ziel.</span></div></div>
+</main>
+<script>
+'use strict';
+const modes=[
+ {name:'Battle Royale',desc:'Drei Leben pro Spieler. Treffer werden an einen zufälligen Gegner weitergeleitet. Wer zu oft verpasst, scheidet aus.',interval:2.4,speed:.42},
+ {name:'Ping Pong',desc:'Ein einzelner Lichtimpuls wandert von Spieler zu Spieler und beschleunigt mit jedem Treffer. Bei einem Fehler erhält der nächste Spieler einen neuen Impuls.',interval:99,speed:.49},
+ {name:'Team Battle',desc:'Spieler 1 und 3 gegen Spieler 2 und 4. Jeder Treffer bringt dem eigenen Team einen Punkt und schickt den Impuls zu einem Gegner.',interval:2.9,speed:.53},
+ {name:'Survival',desc:'Alle vier Schnüre erhalten immer mehr Lichtimpulse gleichzeitig. Jeder Treffer zählt. Fehler kosten eines von drei Leben.',interval:1.9,speed:.5}
+];
+const colors=['#ff4e70','#43e89b','#55a5ff'], teamColors=['#b995ff','#ffc46d'];
+const board=document.querySelector('#board'),ctx=board.getContext('2d'),W=740,H=620,cx=370,cy=310;
+const positions=[{x:370,y:72},{x:650,y:310},{x:370,y:548},{x:90,y:310}];
+let mode=0,players=[],pulses=[],t=0,spawnTimer=0,paused=false,auto=true,over=false,tempo=1,chain=0,teams=[0,0],last=0,logUntil=0,round=0;
+const el=id=>document.getElementById(id);
+function report(str){el('event').textContent=str;logUntil=t+3}
+function reset(){players=positions.map((p,i)=>({...p,hp:3,score:0,flash:0,flashColor:0,miss:0,id:i}));pulses=[];t=0;spawnTimer=.45;chain=0;teams=[0,0];over=false;round++;report('Bereit. Die ersten Lichtimpulse starten in der Zentrale.');el('modeTitle').textContent=modes[mode].name;el('description').textContent=modes[mode].desc;el('metricLabel').textContent=mode===2?'Team Violett : Gold':mode===1?'Trefferserie':'Spielzeit';}
+function active(){return players.filter(p=>p.hp>0 || mode===1 || mode===2)}
+function rand(a){return a[Math.floor(Math.random()*a.length)]}
+function spawn(i,clr=Math.floor(Math.random()*3),speed=modes[mode].speed){if(i===undefined || i===null)return;pulses.push({i,c:clr,pos:0,dir:1,v:speed,attempt:false});}
+function end(msg){over=true;report(msg)}
+function nextTarget(from){let a=active().filter(p=>p.id!==from && (mode!==2 || p.id%2!==from%2));return rand(a)?.id}
+function hit(i,c,automatic=false){const p=players[i];if(over||paused||!p||!active().includes(p))return;const candidates=pulses.filter(q=>q.i===i&&q.dir===1&&q.pos>=.75).sort((a,b)=>b.pos-a.pos);const q=candidates[0];p.flash=t+.23;p.flashColor=c;if(!q||q.c!==c){if(!automatic){p.miss=t+.3; if(q){miss(q,'Falsche Farbe');pulses=pulses.filter(x=>x!==q)}else report('Spieler '+(i+1)+': Zu früh gedrückt.');}return}
+p.score++;q.dir=-1;q.v=Math.max(.6,q.v);q.attempt=true;if(mode===1)chain++;if(mode===2)teams[i%2]++;report('Spieler '+(i+1)+' trifft '+['Rot','Grün','Blau'][c]+'! '+(mode===3?'Punkt gesichert.':'Impuls zurück zur Zentrale.'));
+if(mode===2&&teams[i%2]>=12)end('Team '+(i%2===0?'Violett':'Gold')+' gewinnt mit 12 Punkten!');
+}
+function miss(q,why='Zu langsam'){const p=players[q.i];p.miss=t+.45;if(mode===0||mode===3){p.hp=Math.max(0,p.hp-1);report('Spieler '+(q.i+1)+': '+why+'. '+(p.hp?p.hp+' Leben übrig.':'Ausgeschieden!'));}else if(mode===1){const streak=chain;chain=0;report('Spieler '+(q.i+1)+' verpasst den Impuls. Serie: '+streak);spawn(nextTarget(q.i));}else report('Spieler '+(q.i+1)+' verpasst den Impuls. Kein Punkt.');
+if(mode===0&&active().length<=1)end('Spieler '+(active()[0]?.id+1)+' gewinnt Battle Royale!');if(mode===3&&!active().length)end('Survival beendet. Bester Punktestand: '+Math.max(...players.map(p=>p.score)));}
+function update(dt){t+=dt;spawnTimer-=dt;
+if(spawnTimer<=0){const a=active();if(mode===1){if(!pulses.length)spawn(rand(a)?.id);spawnTimer=1;}else if(a.length){let target=rand(a);spawn(target.id);if(mode===3&&t>7){let b=rand(a.filter(p=>p!==target));if(b)spawn(b.id,Math.floor(Math.random()*3),.52+Math.min(t*.012,.6));}spawnTimer=mode===3?Math.max(.35,1.9-t*.04):modes[mode].interval;}}
+let current=[...pulses];for(const q of current){if(over)break;if(!pulses.includes(q))continue;q.pos+=dt*q.v*q.dir;
+if(q.dir===1){if(!active().includes(players[q.i])){pulses=pulses.filter(x=>x!==q);continue}if(auto&&!q.attempt&&q.pos>.86){q.attempt=true;const chance=mode===3?Math.max(.42,.91-t*.012):mode===1?Math.max(.45,.99-chain*.045):.84;if(Math.random()<chance)hit(q.i,q.c,true);}
+if(q.dir===1&&q.pos>=1){pulses=pulses.filter(x=>x!==q);miss(q);}}
+else if(q.pos<=0){pulses=pulses.filter(x=>x!==q);if(mode!==3){const n=nextTarget(q.i);if(n!==undefined){const v=mode===1?Math.min(1.6,modes[mode].speed+chain*.065):modes[mode].speed;spawn(n,q.c,v);}}}}
+if(t>logUntil&&!over)el('event').textContent=mode===3?'Die Impulse werden dichter. Konzentriert bleiben!':'Warte auf den nächsten Farbimpuls ...';
+}
+function geom(i,pos){const p=players[i],dx=p.x-cx,dy=p.y-cy,d=Math.hypot(dx,dy),ux=dx/d,uy=dy/d;let end=(i%2===0?48:68);let s=42+pos*(d-42-end);return{x:cx+ux*s,y:cy+uy*s,ux,uy};}
+function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke();}}
+function circle(x,y,r,fill,glow=0){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;if(glow){ctx.shadowColor=fill;ctx.shadowBlur=glow;}ctx.fill();ctx.shadowBlur=0;}
+function txt(s,x,y,size,color='#eaf1ff',weight=500){ctx.font=weight+' '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(s,x,y);}
+function draw(){ctx.clearRect(0,0,W,H);const g=ctx.createRadialGradient(cx,cy,20,cx,cy,360);g.addColorStop(0,'#1c2a43');g.addColorStop(1,'#0e1522');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(let x=10;x<W;x+=24)for(let y=10;y<H;y+=24)circle(x,y,.8,'#243146');
+for(const p of players){let a=geom(p.id,0),b=geom(p.id,1);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle='#090d16';ctx.lineWidth=19;ctx.lineCap='round';ctx.stroke();ctx.strokeStyle='#29384d';ctx.lineWidth=14;ctx.stroke();
+for(let j=0;j<=23;j++){let v=j/23,z=geom(p.id,v);circle(z.x,z.y,2.7,v>=.75?'#62728a':'#41516b');}
+let z=geom(p.id,.75);ctx.beginPath();ctx.moveTo(z.x-z.uy*11,z.y+z.ux*11);ctx.lineTo(z.x+z.uy*11,z.y-z.ux*11);ctx.strokeStyle='#92a6c1';ctx.lineWidth=2;ctx.stroke();
+}
+for(const q of pulses){for(let j=4;j>=0;j--){let pos=q.pos-j*.047*q.dir;if(pos<0||pos>1)continue;const z=geom(q.i,pos);ctx.globalAlpha=1-j*.16;circle(z.x,z.y,j===0?7:4,colors[q.c],j===0?19:8);ctx.globalAlpha=1}const z=geom(q.i,Math.max(0,Math.min(1,q.pos)));ctx.fillStyle='#fff';circle(z.x,z.y,2.4,'#fff');}
+const hubGlow=pulses.some(q=>q.pos<.12);circle(cx,cy,47,'#0a111d');circle(cx,cy,39,'#25354e');circle(cx,cy,33,hubGlow?'#264b74':'#17263a',hubGlow?20:0);txt('CORE',cx,cy-5,15,'#dfeaff',800);txt('ESP32',cx,cy+13,10,'#91a6c2',600);
+for(const p of players){const alive=active().includes(p),x=p.x,y=p.y,team=mode===2?teamColors[p.id%2]:'#607a9d';ctx.globalAlpha=alive?1:.38;roundRect(x-66,y-42,132,84,15,'#151f30',p.miss>t?'#ff4e70':team);
+txt('SPIELER '+(p.id+1),x,y-26,12,mode===2?team:'#eaf1ff',800);
+for(let k=0;k<3;k++){let bx=x-34+k*34;circle(bx,y,14,'#080d16');circle(bx,y,11,colors[k],p.flash>t&&p.flashColor===k?22:0);circle(bx-3,y-3,3,'#ffffff66');}
+if(mode===0||mode===3){txt('♥'.repeat(p.hp)+'♡'.repeat(3-p.hp)+'  ·  '+p.score+' P',x,y+25,12,p.hp?'#b8c5d8':'#ff8295',650);}else txt(p.score+' Treffer',x,y+25,11,'#b8c5d8',650);ctx.globalAlpha=1;
+}
+if(over){roundRect(cx-153,cy-31,306,62,15,'#0b1425','#86b2ff');txt('RUNDE BEENDET',cx,cy-9,17,'#eaf1ff',800);txt('Neustart für eine neue Runde',cx,cy+13,11,'#a4b9d8');}
+el('metric').textContent=mode===2?teams.join(' : '):mode===1?String(chain):String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+}
+function frame(now){let dt=Math.min(.05,(now-last)/1000||0);last=now;if(!paused&&!over)update(dt*tempo);draw();requestAnimationFrame(frame)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{mode=+b.dataset.mode;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));reset()});el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'▶ Weiter':'⏸ Pause';el('status').textContent=paused?'Pausiert':'Simulation läuft'};el('reset').onclick=()=>{reset();paused=false;el('pause').textContent='⏸ Pause';el('status').textContent='Simulation läuft'};el('auto').onclick=()=>{auto=!auto;el('auto').textContent='Auto: '+(auto?'Ein':'Aus')};el('speed').oninput=e=>tempo=+e.target.value;
+board.addEventListener('pointerdown',e=>{const r=board.getBoundingClientRect(),scale=Math.min(r.width/W,r.height/H),x=(e.clientX-r.left-(r.width-W*scale)/2)/scale,y=(e.clientY-r.top-(r.height-H*scale)/2)/scale;for(const p of players)for(let k=0;k<3;k++)if(Math.hypot(x-(p.x-34+k*34),y-p.y)<17)hit(p.id,k);});
+reset();requestAnimationFrame(frame);
+</script>
+</body></html>
